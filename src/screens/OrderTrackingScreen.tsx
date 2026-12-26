@@ -10,6 +10,7 @@ interface OrderTrackingScreenProps {
 export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({ orderId, onNavigate }) => {
   const { orders, loading, cancelOrder } = useOrders();
   const [isCancelling, setIsCancelling] = React.useState(false);
+  const [cancelError, setCancelError] = React.useState<string | null>(null);
   
   if (loading) {
     return (
@@ -36,6 +37,8 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({ orderI
   }
 
   const steps = order.tracking_steps || [];
+  // Customers can cancel until a pharmacist has confirmed the order
+  const canCancel = order.status === 'Pending Confirmation' || order.status === 'Order Placed';
 
   return (
     <main className="min-h-screen pb-28 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
@@ -176,14 +179,19 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({ orderI
         )}
       </div>
       {/* Cancellation Section */}
-      {order.status === 'Order Placed' && !(order as any).assigned_partner_id && (
+      {cancelError && (
+        <p className="mt-6 text-center text-xs text-error font-semibold">{cancelError}</p>
+      )}
+      {canCancel && (
         <div className="mt-6">
           <button 
             onClick={async () => {
               setIsCancelling(true);
-              const success = await cancelOrder?.(order.id);
+              setCancelError(null);
+              const { error } = await cancelOrder(order.id);
               setIsCancelling(false);
-              if (success) onNavigate('/orders');
+              if (error) setCancelError(error);
+              else onNavigate('/orders');
             }}
             disabled={isCancelling}
             className="w-full p-4 rounded-md border border-error/50 text-error text-sm font-bold bg-error/5 hover:bg-error/10 transition-colors disabled:opacity-50 flex justify-center items-center gap-2"
@@ -194,7 +202,7 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({ orderI
         </div>
       )}
       
-      {order.status !== 'Order Placed' && order.status !== 'Delivered' && order.status !== 'Cancelled' && (
+      {!canCancel && order.status !== 'Delivered' && order.status !== 'Cancelled' && (
         <div className="mt-6 text-center text-xs text-on-surface-variant font-medium bg-surface-container-lowest p-4 rounded-brand border border-surface-variant">
           Your order is being processed. To cancel, please <a href="tel:+919876500123" className="text-primary font-bold underline">Call Help Number</a>
         </div>

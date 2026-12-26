@@ -51,11 +51,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLoginSuccess }) => {
     }
 
     setLoading(true);
-    const { error } = await signUp(email, password, name, phone || undefined);
+    const { error, needsConfirmation } = await signUp(email, password, name, phone || undefined);
     setLoading(false);
 
     if (error) {
       setErrorMsg(error);
+    } else if (needsConfirmation) {
+      toggleMode('LOGIN');
+      setSuccessMsg('Almost done! Check your email and open the link to confirm your account, then sign in.');
     } else {
       onLoginSuccess();
     }

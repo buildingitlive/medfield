@@ -117,7 +117,7 @@ export function usePrescriptions() {
 
       // 3. Delete stored file if exists
       if (prescriptionUrl) {
-        await supabase.storage.from('prescriptions').remove([prescriptionUrl]);
+        await supabase.storage.from('prescriptions').remove(prescriptionUrl.split(','));
       }
 
       // 4. Refresh list

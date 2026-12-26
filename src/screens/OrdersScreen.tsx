@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Package, Truck, RotateCcw, Eye, Loader2, FileImage, XCircle } from 'lucide-react';
 import { useOrders } from '../hooks/useOrders';
-import { supabase } from '../lib/supabase';
+import { PrescriptionFile } from '../components/PrescriptionFile';
 
 interface OrdersScreenProps {
   onNavigate: (route: string) => void;
@@ -143,21 +143,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ onNavigate }) => {
                     <div className="flex flex-wrap gap-2">
                       {order.prescription_url.split(',').map((url, idx) => (
                         <div key={idx} className="w-14 h-14 rounded-lg overflow-hidden border border-surface-variant bg-white flex-shrink-0 relative group">
-                          {url.toLowerCase().endsWith('.pdf') ? (
-                            <div 
-                              className="w-full h-full flex items-center justify-center bg-zinc-100 cursor-pointer"
-                              onClick={() => window.open(supabase.storage.from('prescriptions').getPublicUrl(url).data.publicUrl, '_blank')}
-                            >
-                              <span className="text-[10px] font-bold text-zinc-500">PDF</span>
-                            </div>
-                          ) : (
-                            <img
-                              src={supabase.storage.from('prescriptions').getPublicUrl(url).data.publicUrl}
-                              alt={`Prescription ${idx + 1}`}
-                              className="w-full h-full object-cover cursor-pointer"
-                              onClick={() => window.open(supabase.storage.from('prescriptions').getPublicUrl(url).data.publicUrl, '_blank')}
-                            />
-                          )}
+                          <PrescriptionFile path={url} alt={`Prescription ${idx + 1}`} />
                         </div>
                       ))}
                     </div>

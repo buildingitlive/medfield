@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { FileText, Pill, Calendar, ChevronRight, Loader2, CheckSquare, Square, ArrowRight, Trash2, FileImage, X } from 'lucide-react';
 import { usePrescriptions } from '../hooks/usePrescriptions';
-import { supabase } from '../lib/supabase';
+import { PrescriptionFile } from '../components/PrescriptionFile';
 import type { PrescriptionWithItems } from '../types/database';
 
 interface PrescriptionsScreenProps {
@@ -66,9 +66,6 @@ export const PrescriptionsScreen: React.FC<PrescriptionsScreenProps> = ({
       closePrescription();
     }
   };
-
-  const getPrescriptionImageUrl = (path: string) =>
-    supabase.storage.from('prescriptions').getPublicUrl(path).data.publicUrl;
 
   const formatDate = (dateStr: string) =>
     new Date(dateStr).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -184,20 +181,9 @@ export const PrescriptionsScreen: React.FC<PrescriptionsScreenProps> = ({
                 {selectedRx.prescription_url.split(',').map((url, idx) => (
                   <div key={idx} className="relative w-full max-w-[200px]">
                     <div
-                      className="rounded-xl overflow-hidden border border-surface-variant bg-white cursor-pointer hover:opacity-90 transition-opacity h-32"
-                      onClick={() => url.toLowerCase().endsWith('.pdf') ? window.open(getPrescriptionImageUrl(url), '_blank') : setImageModal(getPrescriptionImageUrl(url))}
+                      className="rounded-xl overflow-hidden border border-surface-variant bg-white hover:opacity-90 transition-opacity h-32"
                     >
-                      {url.toLowerCase().endsWith('.pdf') ? (
-                        <div className="w-full h-full flex flex-col items-center justify-center bg-zinc-100 text-zinc-500">
-                          <span className="font-bold text-sm">PDF</span>
-                        </div>
-                      ) : (
-                        <img
-                          src={getPrescriptionImageUrl(url)}
-                          alt={`Prescription ${idx + 1}`}
-                          className="w-full h-full object-cover"
-                        />
-                      )}
+                      <PrescriptionFile path={url} alt={`Prescription ${idx + 1}`} onOpenImage={setImageModal} />
                     </div>
                   </div>
                 ))}
@@ -336,17 +322,10 @@ export const PrescriptionsScreen: React.FC<PrescriptionsScreenProps> = ({
                       <div className="flex gap-1 -space-x-4 flex-shrink-0">
                         {rx.prescription_url.split(',').slice(0, 3).map((url, idx) => (
                           <div key={idx} className="w-14 h-14 rounded-lg overflow-hidden border-2 border-surface-container-lowest bg-white z-10" style={{ zIndex: 10 - idx }}>
-                            {url.toLowerCase().endsWith('.pdf') ? (
-                              <div className="w-full h-full flex items-center justify-center bg-zinc-100">
-                                <span className="text-[10px] font-bold text-zinc-500">PDF</span>
-                              </div>
-                            ) : (
-                              <img
-                                src={getPrescriptionImageUrl(url)}
-                                alt="Rx"
-                                className="w-full h-full object-cover"
-                              />
-                            )}
+                            {/* The whole card opens the prescription, so the thumbnail is not a button */}
+                            <div className="w-full h-full pointer-events-none">
+                              <PrescriptionFile path={url} alt="Prescription" />
+                            </div>
                           </div>
                         ))}
                       </div>

@@ -14,10 +14,21 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
+const WEBHOOK_SECRET = Deno.env.get("PUSH_WEBHOOK_SECRET");
+
 serve(async (req) => {
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
+  }
+
+  // Only the database webhook knows this secret. Without the check, anyone
+  // could send a push message to every customer.
+  if (!WEBHOOK_SECRET || req.headers.get("x-webhook-secret") !== WEBHOOK_SECRET) {
+    return new Response(JSON.stringify({ error: "Not authorized" }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      status: 401,
+    });
   }
 
   try {
@@ -44,10 +55,30 @@ serve(async (req) => {
       query = query.eq("role", "user");
     } else if (notification.recipient_type === "all_partners") {
       query = query.eq("role", "partner");
-    } else if (notification.recipient_type === "user" || notification.recipient_type === "partner") {
+    } else if (notification.recipient_type === "admin") {
+      query = query.eq("role", "admin");
+    } else if (notification.recipient_type === "user" && notification.recipient_id) {
       query = query.eq("user_id", notification.recipient_id);
-    } 
-    // If 'all', we don't filter by role or user_id
+    } else if (notification.recipient_type === "partner" && notification.recipient_id) {
+      // recipient_id is the partner record; find the login it belongs to
+      const { data: partner } = await supabaseClient
+        .from("partners")
+        .select("user_id")
+        .eq("id", notification.recipient_id)
+        .maybeSingle();
+      if (!partner?.user_id) {
+        return new Response(JSON.stringify({ message: "Partner has no login" }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      query = query.eq("user_id", partner.user_id);
+    } else if (notification.recipient_type !== "all") {
+      // Never fall through to sending to everyone
+      return new Response(JSON.stringify({ error: "Unknown recipient" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 400,
+      });
+    }
 
     const { data: subscriptions, error } = await query;
 

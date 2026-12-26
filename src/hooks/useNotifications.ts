@@ -15,8 +15,9 @@ export function useNotifications() {
       try {
         let query = supabase
           .from('notifications')
-          .select('id, is_read')
-          .eq('is_read', false);
+          .select('id, notification_reads(notification_id)')
+          .order('created_at', { ascending: false })
+          .limit(30);
 
         if (user) {
           query = query.or(`recipient_type.in.(all_users,all),and(recipient_type.eq.user,recipient_id.eq.${user.id})`);
@@ -34,7 +35,7 @@ export function useNotifications() {
             if (intervalId) clearInterval(intervalId); // Stop spamming 404 requests
           }
         } else if (data) {
-          setUnreadCount(data.length);
+          setUnreadCount(data.filter((n) => n.notification_reads.length === 0).length);
         }
       } catch (err) {
         console.error('Error fetching unread notification count:', err);

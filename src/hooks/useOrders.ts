@@ -103,80 +103,25 @@ export function useOrders() {
 
       const { address, prescriptionId, prescriptionUrl, medicineText, notes, paymentMethod } = params;
 
-      // 1. Create order with Pending Confirmation status
-      const { data: order, error: orderError } = await supabase
-        .from('orders')
-        .insert({
-          user_id: user.id,
-          status: 'Pending Confirmation',
-          total: 0, // pharmacist will set this
-          delivery_fee: 0,
-          estimated_delivery: 'Pending',
-          payment_method: paymentMethod || 'COD',
-          prescription_id: prescriptionId || null,
-          prescription_url: prescriptionUrl || null,
-          medicine_text: medicineText || null,
-          notes: notes || null,
-          address_snapshot: {
-            recipient_name: address.recipient_name,
-            phone: address.phone,
-            label: address.label,
-            street: address.street,
-            city: address.city,
-            state: address.state,
-            zip: address.zip,
-            latitude: (address as any).latitude || null,
-            longitude: (address as any).longitude || null,
-          },
-        } as any)
-        .select()
-        .single();
+      // The database saves the order, its first tracking step and the
+      // notifications together, or nothing at all.
+      const { data: orderId, error: orderError } = await supabase.rpc('place_order_request', {
+        p_address_id: address.id,
+        p_prescription_id: prescriptionId || null,
+        p_prescription_url: prescriptionUrl || null,
+        p_medicine_text: medicineText || null,
+        p_notes: notes || null,
+        p_payment_method: paymentMethod || 'COD',
+      });
 
-      if (orderError || !order) {
+      if (orderError || !orderId) {
         return { orderId: null, error: orderError?.message || 'Failed to create order' };
       }
 
-      // 2. Create initial tracking step
-      await supabase.from('order_tracking_steps').insert({
-        order_id: order.id,
-        title: 'Order Request Submitted',
-        description: 'Your request has been sent to our pharmacist for review.',
-        timestamp: new Date().toLocaleString('en-US', {
-          month: 'long',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
-        completed: true,
-        step_order: 1,
-      } as any);
-
-      // 3. Emit notifications
-      const shortId = order.id.split('-')[0];
-      await supabase.from('notifications').insert([
-        {
-          recipient_type: 'admin',
-          title: `New Order Request #${shortId} 📋`,
-          description: `A customer has submitted a new order request. Please review and confirm pricing.`,
-          type: 'order_placed',
-          link: `/orders?id=${order.id}`,
-          is_read: false,
-        },
-        {
-          recipient_type: 'user',
-          recipient_id: user.id,
-          title: 'Order Request Submitted! 📋',
-          description: `Your order #${shortId} has been sent to our pharmacist. We'll confirm your order shortly.`,
-          type: 'order_placed',
-          link: `/orders?id=${order.id}`,
-          is_read: false,
-        },
-      ]);
-
-      // 4. Refresh orders list
+      // Refresh orders list
       await fetchOrders();
 
-      return { orderId: order.id, error: null };
+      return { orderId: orderId as string, error: null };
     },
     [user, fetchOrders]
   );
@@ -210,19 +155,13 @@ export function useOrders() {
   );
 
   const cancelOrder = useCallback(
-    async (orderId: string): Promise<boolean> => {
-      if (!user) return false;
-      const { error } = await supabase
-        .from('orders')
-        .update({ status: 'Cancelled' })
-        .eq('id', orderId)
-        .eq('user_id', user.id);
-      
-      if (!error) {
-        await fetchOrders();
-        return true;
-      }
-      return false;
+    async (orderId: string): Promise<{ error: string | null }> => {
+      if (!user) return { error: 'Not authenticated' };
+      const { error } = await supabase.rpc('cancel_my_order', { p_order_id: orderId });
+
+      // Refresh either way: on an error the order has usually moved on.
+      await fetchOrders();
+      return { error: error?.message || null };
     },
     [user, fetchOrders]
   );

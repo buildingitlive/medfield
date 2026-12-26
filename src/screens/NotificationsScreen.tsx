@@ -35,7 +35,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ onNavi
       try {
         let query = supabase
           .from('notifications')
-          .select('*')
+          .select('*, notification_reads(notification_id)')
           .order('created_at', { ascending: false })
           .limit(30);
 
@@ -53,7 +53,12 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ onNavi
             if (intervalId) clearInterval(intervalId);
           }
         } else if (data) {
-          setNotifications(data);
+          // Guests have no saved read marks, so keep what they read on this visit
+          setNotifications((prev) => data.map((n) => ({
+            ...n,
+            is_read: n.notification_reads.length > 0
+              || (!user && prev.some((p) => p.id === n.id && p.is_read)),
+          })));
         }
       } catch (err) {
         console.error('Error fetching PWA notifications:', err);
@@ -75,7 +80,11 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ onNavi
     try {
       const unreadIds = notifications.filter(n => !n.is_read).map(n => n.id);
       if (unreadIds.length > 0) {
-        await supabase.from('notifications').update({ is_read: true }).in('id', unreadIds);
+        if (user) {
+          await supabase
+            .from('notification_reads')
+            .upsert(unreadIds.map((id) => ({ notification_id: id })), { ignoreDuplicates: true });
+        }
         setNotifications(notifications.map(n => ({ ...n, is_read: true })));
       }
     } catch (err) {
@@ -85,7 +94,11 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ onNavi
 
   const markSingleAsRead = async (id: string, link: string | null) => {
     try {
-      await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+      if (user) {
+        await supabase
+          .from('notification_reads')
+          .upsert({ notification_id: id }, { ignoreDuplicates: true });
+      }
       setNotifications(notifications.map(n => n.id === id ? { ...n, is_read: true } : n));
       if (link && onNavigate) {
         onNavigate(link);
