@@ -87,7 +87,9 @@ function AppContent() {
   }, [darkMode]);
 
 
-  const handleNavigate = (newRoute: string) => {
+  const handleNavigate = (target: string) => {
+    // Notifications link to /orders?id=<order>; the order page is /orders/<order>
+    const newRoute = target.replace(/^\/orders\?id=/, '/orders/');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (newRoute === 'BACK' || newRoute === '-1' || (typeof newRoute === 'number' && newRoute === -1)) {
       if (window.history.length > 1) {

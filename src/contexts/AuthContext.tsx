@@ -13,6 +13,15 @@ function cacheToStorage(key: string, data: unknown) {
   } catch { /* quota exceeded or private mode */ }
 }
 
+// Remove everything saved on this device about a customer
+function clearPersonalCache() {
+  try {
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith('medfield_cached_') && key !== 'medfield_cached_products')
+      .forEach((key) => localStorage.removeItem(key));
+  } catch { /* storage unavailable */ }
+}
+
 function readFromStorage<T>(key: string): T | null {
   try {
     const raw = localStorage.getItem(key);
@@ -29,7 +38,7 @@ interface AuthContextType {
   session: Session | null;
   loading: boolean;
   isOnline: boolean;
-  signUp: (email: string, password: string, name: string, phone?: string) => Promise<{ error: string | null }>;
+  signUp: (email: string, password: string, name: string, phone?: string) => Promise<{ error: string | null; needsConfirmation?: boolean }>;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signInWithGoogle: () => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
@@ -114,6 +123,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (cachedUser && !navigator.onLine) {
             setUser(cachedUser);
             // profile already loaded from cache in useState init
+          } else if (navigator.onLine) {
+            clearPersonalCache();
+            setProfile(null);
           }
         }
       } catch {
@@ -142,8 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await fetchProfile(newSession.user.id, newSession.user.email);
         } else if (event === 'SIGNED_OUT') {
           setProfile(null);
-          localStorage.removeItem(CACHE_PROFILE);
-          localStorage.removeItem(CACHE_USER);
+          clearPersonalCache();
         }
       }
     );
@@ -160,7 +171,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     password: string,
     name: string,
     phone?: string,
-  ): Promise<{ error: string | null }> => {
+  ): Promise<{ error: string | null; needsConfirmation?: boolean }> => {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
@@ -171,24 +182,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (error) return { error: error.message };
 
-    // Create profile row
-    if (data.user) {
-      const { error: profileError } = await supabase
-        .from('profiles')
-        .insert({
-          id: data.user.id,
-          name,
-          phone: phone || null,
-          member_tier: 'standard',
-        } as any);
+    // No session means Supabase is waiting for the customer to confirm their email
+    if (!data.session) return { error: null, needsConfirmation: true };
 
-      if (profileError) {
-        console.error('Profile creation error:', profileError);
-        // Non-fatal: user is created, profile can be retried
-      }
-
-      await fetchProfile(data.user.id, email);
-    }
+    // The database creates the profile row when the account is created
+    if (data.user) await fetchProfile(data.user.id, email);
 
     return { error: null };
   }, [fetchProfile]);
@@ -221,8 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setProfile(null);
     setSession(null);
-    localStorage.removeItem(CACHE_PROFILE);
-    localStorage.removeItem(CACHE_USER);
+    clearPersonalCache();
   }, []);
 
   // ── Update Profile ──
