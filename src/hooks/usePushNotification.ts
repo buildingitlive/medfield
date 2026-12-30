@@ -42,9 +42,8 @@ export function usePushNotification() {
         if (permissionResult !== 'granted') return false;
       }
 
-      // Now register the service worker
-      const registration = await navigator.serviceWorker.register('/service-worker.js');
-      await navigator.serviceWorker.ready;
+      // The app's own service worker (sw.js) also handles push messages
+      const registration = await navigator.serviceWorker.ready;
 
       // Check current subscription
       let subscription = await registration.pushManager.getSubscription();

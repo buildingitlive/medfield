@@ -257,7 +257,7 @@ export const PrescriptionsScreen: React.FC<PrescriptionsScreenProps> = ({
                 <button
                   onClick={handleReorder}
                   disabled={checkedItems.size === 0}
-                  className="w-full min-h-[48px] bg-primary hover:bg-primary-container text-on-primary font-semibold rounded-md flex items-center justify-center gap-2 shadow text-sm transition-all disabled:opacity-40"
+                  className="w-full min-h-[48px] bg-primary hover:bg-primary/90 text-on-primary font-semibold rounded-md flex items-center justify-center gap-2 shadow text-sm transition-all disabled:opacity-40"
                 >
                   <ArrowRight className="w-4 h-4" />
                   <span>Reorder {checkedItems.size} Medicine{checkedItems.size !== 1 ? 's' : ''}</span>

@@ -1,60 +1,40 @@
-// MedField Service Worker for Web Push Notifications
-
-self.addEventListener('install', (event) => {
-  console.log('[Service Worker] Installed');
-  self.skipWaiting();
-});
-
-self.addEventListener('activate', (event) => {
-  console.log('[Service Worker] Activated');
-  event.waitUntil(self.clients.claim());
-});
+// Push notifications. Loaded by the app's service worker (sw.js) through
+// workbox.importScripts in vite.config.ts; not registered on its own.
 
 self.addEventListener('push', (event) => {
-  console.log('[Service Worker] Push Received.');
-  
-  if (!event.data) {
+  if (!event.data) return;
+
+  let data;
+  try {
+    data = event.data.json();
+  } catch {
     return;
   }
 
-  try {
-    const data = event.data.json();
-    const title = data.title || 'MedField';
-    const options = {
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'MedField', {
       body: data.body || 'You have a new notification.',
-      icon: data.icon || '/icon-192x192.png',
+      icon: '/icon-192x192.png',
       badge: '/icon-192x192.png',
       vibrate: [100, 50, 100],
-      data: data.data || { url: '/' }
-    };
-
-    event.waitUntil(self.registration.showNotification(title, options));
-  } catch (err) {
-    console.error('[Service Worker] Error parsing push data', err);
-  }
+      data: data.data || { url: '/' },
+    })
+  );
 });
 
 self.addEventListener('notificationclick', (event) => {
-  console.log('[Service Worker] Notification click received.');
-  
   event.notification.close();
-  
-  const urlToOpen = event.notification.data?.url || '/';
+
+  // Only ever open pages of this site
+  let target = new URL(event.notification.data?.url || '/', self.location.origin);
+  if (target.origin !== self.location.origin) target = new URL('/', self.location.origin);
 
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-      // Check if there is already a window/tab open with the target URL
-      for (let i = 0; i < windowClients.length; i++) {
-        const client = windowClients[i];
-        // If so, just focus it.
-        if (client.url === urlToOpen && 'focus' in client) {
-          return client.focus();
-        }
-      }
-      // If not, then open the target URL in a new window/tab.
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(urlToOpen);
-      }
-    })
+    (async () => {
+      const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const open = pages.find((page) => page.url === target.href);
+      if (open) return open.focus();
+      return self.clients.openWindow(target.href);
+    })()
   );
 });

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   Search,
-  Mic,
   MapPin,
   Truck,
   FileText,
@@ -238,9 +237,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ onNavigate }) => {
             type="text"
             readOnly
             placeholder="Search medicines, devices, or symptoms..."
-            className="w-full min-h-[48px] bg-surface-container-lowest dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 text-on-surface dark:text-zinc-100 rounded-md pl-12 pr-12 text-sm shadow-sm cursor-pointer focus:outline-none"
+            className="w-full min-h-[48px] bg-surface-container-lowest dark:bg-zinc-900 border border-outline-variant dark:border-zinc-800 text-on-surface dark:text-zinc-100 rounded-md pl-12 pr-4 text-sm shadow-sm cursor-pointer focus:outline-none"
           />
-          <Mic className="w-5 h-5 absolute right-4 top-3.5 text-primary pointer-events-none" />
         </div>
 
         {/* Asymmetric CTA Bento Grid */}

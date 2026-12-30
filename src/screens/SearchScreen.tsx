@@ -34,7 +34,7 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({ onNavigate }) => {
         </p>
         <button
           onClick={() => onNavigate('/place-order')}
-          className="min-h-[44px] px-6 rounded-md bg-primary hover:bg-primary-container text-on-primary font-semibold shadow transition-colors"
+          className="min-h-[44px] px-6 rounded-md bg-primary hover:bg-primary/90 text-on-primary font-semibold shadow transition-colors"
         >
           Place Order via Prescription
         </button>

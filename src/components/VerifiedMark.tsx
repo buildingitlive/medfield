@@ -13,7 +13,7 @@ export const VerifiedMark: React.FC<VerifiedMarkProps> = ({
 }) => {
   return (
     <span
-      className={`inline-flex items-center justify-center text-primary-container ${className}`}
+      className={`inline-flex items-center justify-center text-primary ${className}`}
       title={tooltip}
     >
       <svg

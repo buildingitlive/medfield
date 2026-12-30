@@ -20,11 +20,11 @@ export const OrderSuccessScreen: React.FC<OrderSuccessScreenProps> = ({ onNaviga
       </div>
       
       <h1 className="font-heading text-2xl md:text-3xl font-bold text-on-surface dark:text-zinc-100 mb-2 tracking-tight">
-        Order Placed Successfully!
+        Order Request Sent!
       </h1>
       
       <p className="text-on-surface-variant dark:text-zinc-400 text-sm md:text-base max-w-md mx-auto mb-8">
-        Thank you for choosing MedField. Your clinical-grade medicines are being prepared for dispatch.
+        Thank you for choosing MedField. Our pharmacist will review your request and confirm the medicines and final price before anything is dispatched.
       </p>
 
       <div className="bg-surface-container-lowest dark:bg-zinc-900 border border-surface-variant dark:border-zinc-800 rounded-brand p-5 w-full max-w-sm mb-8 shadow-sm">
@@ -35,15 +35,15 @@ export const OrderSuccessScreen: React.FC<OrderSuccessScreenProps> = ({ onNaviga
           </span>
         </div>
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Estimated Delivery</span>
-          <span className="text-sm font-bold text-primary">Today by 9 PM</span>
+          <span className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Next Step</span>
+          <span className="text-sm font-bold text-primary">Pharmacist review</span>
         </div>
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3 w-full max-w-sm">
         <button
           onClick={() => onNavigate && onNavigate(orderId ? `/orders/${orderId}` : '/orders')}
-          className="flex-1 bg-primary hover:bg-primary-container text-on-primary font-bold py-3.5 px-4 rounded-md transition-colors flex items-center justify-center gap-2"
+          className="flex-1 bg-primary hover:bg-primary/90 text-on-primary font-bold py-3.5 px-4 rounded-md transition-colors flex items-center justify-center gap-2"
         >
           <Package className="w-4 h-4" />
           <span>Track Order</span>
@@ -53,7 +53,7 @@ export const OrderSuccessScreen: React.FC<OrderSuccessScreenProps> = ({ onNaviga
           onClick={() => onNavigate && onNavigate('/')}
           className="flex-1 bg-surface hover:bg-surface-container-highest dark:bg-zinc-800 dark:hover:bg-zinc-700 text-on-surface dark:text-zinc-100 border border-outline-variant dark:border-zinc-700 font-bold py-3.5 px-4 rounded-md transition-colors flex items-center justify-center gap-2"
         >
-          <span>Continue Shopping</span>
+          <span>Back to Home</span>
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>

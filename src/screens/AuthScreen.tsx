@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { ArrowRight, ShieldCheck, Truck, Banknote, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { normalizePhone } from '../lib/contact';
 import { SEO } from '../components/SEO';
 
 interface AuthScreenProps {
-  onLoginSuccess: () => void;
+  onNavigate: (route: string) => void;
 }
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ onLoginSuccess }) => {
+export const AuthScreen: React.FC<AuthScreenProps> = ({ onNavigate }) => {
   const { signIn, signUp, signInWithGoogle, resetPassword } = useAuth();
   const [mode, setMode] = useState<'LOGIN' | 'REGISTER' | 'FORGOT_PASSWORD'>('LOGIN');
 
@@ -33,11 +34,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLoginSuccess }) => {
     const { error } = await signIn(email, password);
     setLoading(false);
 
-    if (error) {
-      setErrorMsg(error);
-    } else {
-      onLoginSuccess();
-    }
+    // On success the app moves on by itself once the session is ready
+    if (error) setErrorMsg(error);
   };
 
   const handleRegister = async (e: React.FormEvent) => {
@@ -50,8 +48,14 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLoginSuccess }) => {
       return;
     }
 
+    const cleanPhone = normalizePhone(phone);
+    if (!cleanPhone) {
+      setErrorMsg('Please enter a valid 10-digit mobile number');
+      return;
+    }
+
     setLoading(true);
-    const { error, needsConfirmation } = await signUp(email, password, name, phone || undefined);
+    const { error, needsConfirmation } = await signUp(email, password, name.trim(), cleanPhone);
     setLoading(false);
 
     if (error) {
@@ -59,8 +63,6 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLoginSuccess }) => {
     } else if (needsConfirmation) {
       toggleMode('LOGIN');
       setSuccessMsg('Almost done! Check your email and open the link to confirm your account, then sign in.');
-    } else {
-      onLoginSuccess();
     }
   };
 
@@ -265,7 +267,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLoginSuccess }) => {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-3.5 text-on-surface-variant hover:text-on-surface"
-                  tabIndex={-1}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4" />
@@ -317,7 +319,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLoginSuccess }) => {
             <button
               type="submit"
               disabled={loading || googleLoading}
-              className="w-full min-h-[48px] bg-primary hover:bg-primary-container text-on-primary font-semibold text-sm rounded-md flex items-center justify-center gap-2 shadow transition-all disabled:opacity-60 mt-2"
+              className="w-full min-h-[48px] bg-primary hover:bg-primary/90 text-on-primary font-semibold text-sm rounded-md flex items-center justify-center gap-2 shadow transition-all disabled:opacity-60 mt-2"
             >
               {loading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -359,15 +361,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLoginSuccess }) => {
 
           <p className="text-xs text-on-surface-variant text-center mt-4 max-w-xs">
             By proceeding, you agree to our{' '}
-            <a href="#" className="text-primary hover:underline font-semibold">
-              Terms & Conditions
-            </a>{' '}
+            <button type="button" onClick={() => onNavigate('/terms-of-service')} className="text-primary hover:underline font-semibold">
+              Terms of Service
+            </button>{' '}
             and{' '}
-            <a href="#" className="text-primary hover:underline font-semibold">
+            <button type="button" onClick={() => onNavigate('/privacy-policy')} className="text-primary hover:underline font-semibold">
               Privacy Policy
-            </a>
+            </button>
             .
           </p>
+
+          <button type="button" onClick={() => onNavigate('/')} className="mt-4 text-xs font-semibold text-on-surface-variant hover:text-primary">
+            Continue without signing in
+          </button>
         </div>
       </main>
 
@@ -376,7 +382,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLoginSuccess }) => {
         <div className="max-w-3xl mx-auto flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-8">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center">
-              <ShieldCheck className="w-4 h-4 text-primary" />
+              <ShieldCheck className="w-4 h-4" />
             </div>
             <span className="text-xs font-semibold text-on-surface-variant">
               Genuine Medicines
@@ -385,7 +391,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLoginSuccess }) => {
           <div className="hidden sm:block w-1 h-1 rounded-full bg-outline-variant" />
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center">
-              <Truck className="w-4 h-4 text-primary" />
+              <Truck className="w-4 h-4" />
             </div>
             <span className="text-xs font-semibold text-on-surface-variant">
               Same-Day Delivery
@@ -394,7 +400,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLoginSuccess }) => {
           <div className="hidden sm:block w-1 h-1 rounded-full bg-outline-variant" />
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center">
-              <Banknote className="w-4 h-4 text-primary" />
+              <Banknote className="w-4 h-4" />
             </div>
             <span className="text-xs font-semibold text-on-surface-variant">
               Pay on Delivery

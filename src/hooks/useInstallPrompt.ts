@@ -7,7 +7,7 @@ const DISMISS_KEY = 'medfield_install_dismissed';
 
 function isDismissed(): boolean {
   try {
-    return sessionStorage.getItem(DISMISS_KEY) === 'true';
+    return localStorage.getItem(DISMISS_KEY) === 'true';
   } catch {
     return false;
   }
@@ -15,7 +15,7 @@ function isDismissed(): boolean {
 
 function setDismissed(): void {
   try {
-    sessionStorage.setItem(DISMISS_KEY, 'true');
+    localStorage.setItem(DISMISS_KEY, 'true');
   } catch {
     // Storage full or blocked — ignore
   }
@@ -96,8 +96,9 @@ export function useInstallPrompt() {
 
   // Show the popup if:
   // - Not already installed as PWA
-  // - Not dismissed this session
-  const shouldShowPopup = !isInstalled && !dismissed;
+  // - Not dismissed before
+  // - The browser can install it, or it is an iPhone/iPad (manual steps)
+  const shouldShowPopup = !isInstalled && !dismissed && (isInstallable || isIOS);
 
   return {
     isInstallable,

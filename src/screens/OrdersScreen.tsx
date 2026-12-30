@@ -1,14 +1,26 @@
 import React, { useState } from 'react';
 import { Package, Truck, RotateCcw, Eye, Loader2, FileImage, XCircle } from 'lucide-react';
 import { useOrders } from '../hooks/useOrders';
+import type { OrderWithItems } from '../types/database';
 import { PrescriptionFile } from '../components/PrescriptionFile';
 
 interface OrdersScreenProps {
   onNavigate: (route: string) => void;
+  onReorder: (data: { prescriptionId: string | null; medicines: { name: string; quantity: number }[] }) => void;
 }
 
-export const OrdersScreen: React.FC<OrdersScreenProps> = ({ onNavigate }) => {
+export const OrdersScreen: React.FC<OrdersScreenProps> = ({ onNavigate, onReorder }) => {
   const { ongoingOrders, pastOrders, loading } = useOrders();
+  // Prefer what the pharmacist confirmed; otherwise use the original request
+  const reorder = (order: OrderWithItems) => {
+    const confirmed = (order.confirmed_items || []).map((item) => ({ name: item.medicine_name, quantity: item.quantity }));
+    const requested = (order.medicine_text || '').split('\n').filter(Boolean).map((line) => {
+      const match = line.match(/^(.+?)\s*×\s*(\d+)$/);
+      return { name: match?.[1] || line, quantity: Number(match?.[2]) || 1 };
+    });
+    onReorder({ prescriptionId: order.prescription_id, medicines: confirmed.length > 0 ? confirmed : requested });
+  };
+
   const [activeTab, setActiveTab] = useState<'ONGOING' | 'PAST'>('ONGOING');
 
   const displayedOrders = activeTab === 'ONGOING' ? ongoingOrders : pastOrders;
@@ -87,7 +99,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ onNavigate }) => {
 
                     <div className="mt-3">
                       <p className="text-sm font-semibold text-on-surface dark:text-zinc-100">
-                        {order.items.length > 0 ? `${order.items.length} items` : 'Prescription Order'}
+                        {order.confirmed_items?.length ? `${order.confirmed_items.length} ${order.confirmed_items.length === 1 ? 'medicine' : 'medicines'}` : 'Prescription Order'}
                       </p>
                       <p className="text-xs text-on-surface-variant mt-0.5">
                         Placed on: {new Date(order.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
@@ -113,7 +125,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ onNavigate }) => {
 
                   {/* Price Breakdown */}
                   <div className="text-right flex flex-col items-end gap-0.5">
-                    {order.discount_percent > 0 ? (
+                    {order.discount_percent > 0 && order.discount_percent < 100 ? (
                       <>
                         <span className="text-xs text-on-surface-variant line-through">
                           ₹{(order.total / (1 - order.discount_percent / 100)).toFixed(2)}
@@ -155,7 +167,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ onNavigate }) => {
                   {isOngoing ? (
                     <button
                       onClick={() => onNavigate(`/orders/${order.id}`)}
-                      className="flex-1 min-h-[44px] bg-primary-container hover:bg-primary text-on-primary font-semibold text-xs rounded-md shadow flex items-center justify-center gap-2 transition-all"
+                      className="flex-1 min-h-[44px] bg-primary hover:bg-primary/90 text-on-primary font-semibold text-xs rounded-md shadow flex items-center justify-center gap-2 transition-all"
                     >
                       <Truck className="w-4 h-4" />
                       <span>Track Delivery</span>
@@ -163,7 +175,7 @@ export const OrdersScreen: React.FC<OrdersScreenProps> = ({ onNavigate }) => {
                   ) : (
                     <>
                       <button
-                        onClick={() => onNavigate('/cart')}
+                        onClick={() => reorder(order)}
                         className="flex-1 min-h-[44px] border border-outline-variant hover:border-primary text-on-surface dark:text-zinc-100 font-semibold text-xs rounded-md flex items-center justify-center gap-2 transition-all"
                       >
                         <RotateCcw className="w-4 h-4 text-primary" />
