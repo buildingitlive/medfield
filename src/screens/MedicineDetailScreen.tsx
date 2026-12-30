@@ -37,7 +37,7 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
         <p className="text-on-surface-variant font-medium mb-4">Medication not found</p>
         <button
           onClick={() => onNavigate('/')}
-          className="px-4 py-2 bg-primary-container text-on-primary rounded text-xs font-semibold"
+          className="px-4 py-2 bg-primary text-on-primary rounded text-xs font-semibold"
         >
           Return to Home
         </button>
@@ -49,7 +49,7 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
     setMedLoading(true);
     setMedError(null);
     try {
-      const info = await fetchMedBuddyInfo(product.name);
+      const info = await fetchMedBuddyInfo(product.id);
       setMedInfo(info);
     } catch (err: any) {
       setMedError(err.message || 'Something went wrong');
@@ -108,6 +108,7 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
                 navigator.share({ title: product.name, url: window.location.href }).catch(() => {});
               }
             }}
+            aria-label="Share this medicine"
             className="min-h-[44px] min-w-[44px] flex items-center justify-center text-on-surface hover:bg-surface-container rounded-full"
           >
             <Share2 className="w-5 h-5" />
@@ -126,7 +127,7 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
 
         <div className="flex items-baseline justify-between pt-4 border-t border-surface-variant dark:border-zinc-800">
           <div>
-            <span className="text-3xl font-bold text-primary-container dark:text-emerald-400">
+            <span className="text-3xl font-bold text-primary dark:text-emerald-400">
               ₹{product.mrp.toFixed(2)}
             </span>
             <span className="text-xs text-on-surface-variant block mt-0.5">
@@ -229,7 +230,7 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
             ))}
 
             {/* Disclaimer */}
-            <p className="text-[10px] text-on-surface-variant/50 text-center pt-2 italic">
+            <p className="text-xs text-on-surface-variant text-center pt-2">
               ⚕️ This information is AI-generated and for reference only. Always consult a qualified healthcare professional before taking any medication.
             </p>
           </div>
@@ -240,7 +241,7 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
       <div className="fixed bottom-16 lg:bottom-0 left-0 right-0 bg-surface-container-lowest dark:bg-zinc-900 border-t border-surface-variant dark:border-zinc-800 p-4 pb-safe z-40 shadow-lg">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-4">
           <div>
-            <span className="text-lg font-bold text-primary-container dark:text-emerald-400 block">
+            <span className="text-lg font-bold text-primary dark:text-emerald-400 block">
               ₹{product.mrp.toFixed(2)}
             </span>
             <button
@@ -252,7 +253,7 @@ export const MedicineDetailScreen: React.FC<MedicineDetailScreenProps> = ({
           </div>
           <button
             onClick={() => onNavigate('/place-order')}
-            className="min-h-[48px] px-6 rounded-md bg-primary-container hover:bg-primary text-on-primary font-semibold text-xs shadow-md flex items-center gap-2 transition-all"
+            className="min-h-[48px] px-6 rounded-md bg-primary hover:bg-primary/90 text-on-primary font-semibold text-xs shadow-md flex items-center gap-2 transition-all"
           >
             <Pill className="w-4 h-4" />
             <span>Order Now</span>

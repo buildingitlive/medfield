@@ -179,7 +179,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ onNavi
         {unreadCount > 0 && (
           <button
             onClick={markAllAsRead}
-            className="text-sm font-semibold text-primary hover:text-primary-container transition-colors flex items-center gap-2"
+            className="text-sm font-semibold text-primary hover:text-primary transition-colors flex items-center gap-2"
           >
             <CheckCircle2 className="w-4 h-4" /> Mark all as read
           </button>
@@ -190,7 +190,7 @@ export const NotificationsScreen: React.FC<NotificationsScreenProps> = ({ onNavi
         <div className="md:hidden flex justify-end mb-4 px-4">
           <button
             onClick={markAllAsRead}
-            className="text-sm font-semibold text-primary hover:text-primary-container transition-colors flex items-center gap-1"
+            className="text-sm font-semibold text-primary hover:text-primary transition-colors flex items-center gap-1"
           >
             <CheckCheck className="w-4 h-4" /> Mark all as read
           </button>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Save, Loader2, User, Phone, CheckCircle2, Mail } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { normalizePhone } from '../lib/contact';
 
 interface ProfileEditScreenProps {
   onNavigate: (route: string) => void;
@@ -23,6 +24,11 @@ export const ProfileEditScreen: React.FC<ProfileEditScreenProps> = ({ onNavigate
       setError('Name is required');
       return;
     }
+    const cleanPhone = normalizePhone(phone);
+    if (!cleanPhone) {
+      setError('Please enter a valid 10-digit mobile number');
+      return;
+    }
 
     setSaving(true);
     setError(null);
@@ -30,7 +36,7 @@ export const ProfileEditScreen: React.FC<ProfileEditScreenProps> = ({ onNavigate
 
     const { error: updateError } = await updateProfile({
       name: name.trim(),
-      phone: phone.trim() || undefined,
+      phone: cleanPhone,
     });
 
     setSaving(false);
@@ -88,7 +94,7 @@ export const ProfileEditScreen: React.FC<ProfileEditScreenProps> = ({ onNavigate
             />
           </div>
           <p className="text-[11px] text-on-surface-variant/70 dark:text-zinc-500 mt-1 ml-1">
-            This is the verified email associated with your MedField account and cannot be changed.
+            This is the email you sign in with. It cannot be changed here.
           </p>
         </div>
 

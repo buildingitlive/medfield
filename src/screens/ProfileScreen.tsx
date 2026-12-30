@@ -3,7 +3,7 @@ import {
   MapPin,
   Receipt,
   FileText,
-  Gift,
+  Settings,
   HelpCircle,
   Info,
   ChevronRight,
@@ -13,6 +13,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { SUPPORT_PHONE, SUPPORT_PHONE_LABEL } from '../lib/contact';
 
 interface ProfileScreenProps {
   onNavigate: (route: string) => void;
@@ -49,15 +50,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate }) => {
       route: '/prescriptions',
     },
     {
-      label: 'Refer & Earn',
-      icon: Gift,
-      route: '#',
+      label: 'Settings',
+      icon: Settings,
+      route: '/settings',
     },
     {
       label: 'Help & Support',
-      sublabel: '9389407550',
+      sublabel: SUPPORT_PHONE_LABEL,
       icon: HelpCircle,
-      route: 'tel:9389407550',
+      route: `tel:${SUPPORT_PHONE}`,
     },
     {
       label: 'Terms of Service',
@@ -80,11 +81,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate }) => {
       route: '/about',
     },
   ];
-
-  const handleLogout = async () => {
-    await signOut();
-    onNavigate('/login');
-  };
 
   if (!user) return null;
 
@@ -159,7 +155,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onNavigate }) => {
 
         {/* Logout Button */}
         <button
-          onClick={handleLogout}
+          onClick={signOut}
           className="w-full mt-4 min-h-[56px] bg-error-container/20 dark:bg-error-container/10 border border-error/20 rounded-md px-5 py-4 flex items-center justify-between hover:bg-error-container/30 transition-all shadow-sm"
         >
           <div className="flex items-center gap-4 text-error">

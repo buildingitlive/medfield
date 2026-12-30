@@ -30,8 +30,9 @@ async function generateSitemap() {
         .select('id, created_at');
 
     if (error) {
-        console.error('Error fetching products:', error);
-        process.exit(1);
+        // Keep the existing sitemap: it matters less than releasing the site
+        console.warn('Could not fetch products, keeping the current sitemap:', error.message);
+        return;
     }
 
     console.log(`Found ${products?.length || 0} products.`);

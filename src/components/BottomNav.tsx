@@ -40,7 +40,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               onClick={() => onNavigate(item.route)}
               className={`relative flex flex-col items-center justify-center min-h-[48px] transition-colors ${
                 isActive
-                  ? 'text-primary-container dark:text-emerald-400 font-semibold'
+                  ? 'text-primary dark:text-emerald-400 font-semibold'
                   : 'text-on-surface-variant hover:text-primary dark:text-zinc-400'
               }`}
             >

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
+import { normalizePhone } from '../lib/contact';
 import { ShieldCheck, Phone, User, Lock, Eye, EyeOff, Loader2, CheckCircle2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 
@@ -32,6 +33,11 @@ export const GoogleAuthOnboardingModal: React.FC = () => {
       setErrorMsg('Please verify your name, enter your phone number, and set a password.');
       return;
     }
+    const cleanPhone = normalizePhone(phone);
+    if (!cleanPhone) {
+      setErrorMsg('Please enter a valid 10-digit mobile number.');
+      return;
+    }
     if (password.length < 6) {
       setErrorMsg('Password must be at least 6 characters long.');
       return;
@@ -46,7 +52,7 @@ export const GoogleAuthOnboardingModal: React.FC = () => {
         password: password,
         data: {
           name: name.trim(),
-          phone: phone.trim(),
+          phone: cleanPhone,
         }
       });
 
@@ -57,7 +63,7 @@ export const GoogleAuthOnboardingModal: React.FC = () => {
       // 2. Update user profile row
       const { error: profileError } = await updateProfile({
         name: name.trim(),
-        phone: phone.trim(),
+        phone: cleanPhone,
       });
 
       if (profileError) {

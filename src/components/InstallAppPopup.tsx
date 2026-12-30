@@ -103,7 +103,7 @@ export const InstallAppPopup: React.FC = () => {
               <div className="space-y-2.5">
                 <button
                   onClick={handleInstall}
-                  className="w-full min-h-[48px] rounded-xl bg-primary hover:bg-primary-container text-on-primary font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition-all"
+                  className="w-full min-h-[48px] rounded-xl bg-primary hover:bg-primary/90 text-on-primary font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition-all"
                 >
                   <Download className="w-4 h-4" />
                   <span>Install App</span>

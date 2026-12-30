@@ -37,7 +37,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className="h-9 w-auto object-contain transition-transform group-hover:scale-105"
           />
           <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider bg-secondary-container dark:bg-emerald-950/60 text-on-secondary-container dark:text-emerald-300 px-2.5 py-0.5 rounded-full border border-secondary/20">
-            <ShieldCheck className="w-3 h-3 text-primary-container" />
+            <ShieldCheck className="w-3 h-3 text-primary" />
             100% Genuine Medicines
           </span>
         </div>
@@ -57,7 +57,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <button
             onClick={() => onNavigate('/place-order')}
             aria-label="Place a new order"
-            className="hidden sm:flex min-h-[48px] px-4 items-center justify-center gap-2 rounded-full bg-primary text-on-primary text-xs font-semibold hover:bg-primary-container transition-colors shadow-sm"
+            className="hidden sm:flex min-h-[48px] px-4 items-center justify-center gap-2 rounded-full bg-primary text-on-primary text-xs font-semibold hover:bg-primary/90 transition-colors shadow-sm"
           >
             <Pill className="w-4 h-4" />
             <span>Order Now</span>

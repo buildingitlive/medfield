@@ -1,6 +1,7 @@
 import React from 'react';
-import { ArrowLeft, Phone, HelpCircle, Loader2 } from 'lucide-react';
+import { ArrowLeft, HelpCircle, Loader2 } from 'lucide-react';
 import { useOrders } from '../hooks/useOrders';
+import { SUPPORT_PHONE, SUPPORT_PHONE_LABEL } from '../lib/contact';
 
 interface OrderTrackingScreenProps {
   orderId: string;
@@ -28,7 +29,7 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({ orderI
         <p className="text-on-surface-variant font-medium mb-4">Order record not found</p>
         <button
           onClick={() => onNavigate('/orders')}
-          className="px-4 py-2 bg-primary-container text-on-primary rounded text-xs font-semibold"
+          className="px-4 py-2 bg-primary text-on-primary rounded text-xs font-semibold"
         >
           Return to Orders
         </button>
@@ -50,12 +51,13 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({ orderI
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
-        <button
-          onClick={() => {}}
+        <a
+          href={`tel:${SUPPORT_PHONE}`}
+          aria-label="Call support"
           className="min-h-[44px] min-w-[44px] flex items-center justify-center text-on-surface hover:bg-surface-container rounded-full"
         >
           <HelpCircle className="w-5 h-5" />
-        </button>
+        </a>
       </div>
 
       <div className="mb-6">
@@ -105,38 +107,29 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({ orderI
         )}
       </div>
 
-      {/* Courier Profile Card */}
-      {order.status === 'Out for Delivery' && (
-        <div className="bg-surface-container-lowest dark:bg-zinc-900 border border-surface-variant dark:border-zinc-800 rounded-brand p-4 mb-6 shadow-sm flex items-center justify-between">
-          <div className="flex items-center gap-3.5">
-            <img
-              src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=120&q=80"
-              alt="Amit Verma"
-              className="w-12 h-12 rounded-full object-cover"
-            />
-            <div>
-              <h3 className="font-semibold text-sm text-on-surface dark:text-zinc-100">
-                Amit Verma
-              </h3>
-              <p className="text-xs text-on-surface-variant">MedField Courier</p>
-            </div>
-          </div>
-
-          <a
-            href="tel:+919876500123"
-            className="w-11 h-11 rounded-full bg-primary text-on-primary flex items-center justify-center shadow hover:bg-primary-container transition-colors"
-          >
-            <Phone className="w-5 h-5" />
-          </a>
-        </div>
-      )}
-
       {/* Order Details Itemized Section */}
       <div className="bg-surface-container-lowest dark:bg-zinc-900 border border-surface-variant dark:border-zinc-800 rounded-brand p-5 shadow-sm">
         <h2 className="font-heading text-base font-bold text-on-surface dark:text-zinc-100 mb-4">
           Order Details
         </h2>
         <div className="space-y-3">
+          {(order.confirmed_items || []).map((item) => (
+            <div key={item.id} className="flex justify-between items-center gap-3 text-xs">
+              <div>
+                <span className="font-semibold text-on-surface dark:text-zinc-100 block">{item.medicine_name}</span>
+                <span className="text-on-surface-variant">
+                  {item.company ? `${item.company} • ` : ''}Qty: {item.quantity}
+                </span>
+              </div>
+              <span className="font-bold text-on-surface dark:text-zinc-100">₹{item.price.toFixed(2)}</span>
+            </div>
+          ))}
+          {!order.confirmed_items?.length && order.medicine_text && (
+            <div className="text-xs">
+              <p className="text-on-surface-variant mb-1">You asked for:</p>
+              <p className="font-semibold text-on-surface dark:text-zinc-100 whitespace-pre-line">{order.medicine_text}</p>
+            </div>
+          )}
           {order.items.map((item, index) => {
             const product = item.product_snapshot as any;
             return (
@@ -154,7 +147,7 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({ orderI
             );
           })}
         </div>
-        {order.discount_percent > 0 ? (
+        {order.discount_percent > 0 && order.discount_percent < 100 ? (
           <div className="mt-4 pt-3 border-t border-surface-variant dark:border-zinc-800 space-y-2">
             <div className="flex justify-between items-center text-sm text-on-surface-variant">
               <span>MRP</span>
@@ -166,13 +159,13 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({ orderI
             </div>
             <div className="flex justify-between items-center text-base font-bold text-on-surface pt-2 border-t border-surface-variant/50">
               <span>Total</span>
-              <span className="text-primary-container dark:text-emerald-400">₹{order.total.toFixed(2)}</span>
+              <span className="text-primary dark:text-emerald-400">₹{order.total.toFixed(2)}</span>
             </div>
           </div>
         ) : (
           <div className="mt-4 pt-3 border-t border-surface-variant dark:border-zinc-800 flex justify-between items-center text-sm font-bold text-on-surface">
             <span>Total</span>
-            <span className="text-primary-container dark:text-emerald-400">
+            <span className="text-primary dark:text-emerald-400">
               {order.total > 0 ? `₹${order.total.toFixed(2)}` : 'Pending'}
             </span>
           </div>
@@ -204,7 +197,7 @@ export const OrderTrackingScreen: React.FC<OrderTrackingScreenProps> = ({ orderI
       
       {!canCancel && order.status !== 'Delivered' && order.status !== 'Cancelled' && (
         <div className="mt-6 text-center text-xs text-on-surface-variant font-medium bg-surface-container-lowest p-4 rounded-brand border border-surface-variant">
-          Your order is being processed. To cancel, please <a href="tel:+919876500123" className="text-primary font-bold underline">Call Help Number</a>
+          Your order is being processed. To cancel, please <a href={`tel:${SUPPORT_PHONE}`} className="text-primary font-bold underline">call {SUPPORT_PHONE_LABEL}</a>
         </div>
       )}
     </main>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { HelmetProvider } from 'react-helmet-async';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { Navbar } from './components/Navbar';
@@ -36,6 +36,8 @@ import { AboutScreen } from './screens/AboutScreen';
 import { Loader2 } from 'lucide-react';
 import { Analytics } from '@vercel/analytics/react';
 
+const RETURN_TO_KEY = 'medfield_return_to';
+
 function getRoute(): string {
   return window.location.pathname;
 }
@@ -50,11 +52,11 @@ function AppContent() {
   // App State
   const [route, setRoute] = useState<string>(getRoute);
   const [history, setHistory] = useState<string[]>([]);
-  const [darkMode, setDarkMode] = useState<boolean>(false);
+  const [darkMode, setDarkMode] = useState<boolean>(() => localStorage.getItem('medfield_theme') === 'dark');
 
   // Reorder data (passed from PrescriptionsScreen to PlaceOrderScreen)
   const [reorderData, setReorderData] = useState<{
-    prescriptionId: string;
+    prescriptionId: string | null;
     medicines: { name: string; quantity: number }[];
   } | null>(null);
 
@@ -62,21 +64,43 @@ function AppContent() {
   useEffect(() => {
     const handlePopState = () => {
       setRoute(getRoute());
+      if (getRoute() !== '/place-order') setReorderData(null);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Auto-skip splash/onboarding if user is logged in
+  const protectedRoutes = ['/place-order', '/prescriptions', '/orders', '/profile', '/addresses', '/settings'];
+  const isProtectedRoute = protectedRoutes.some((r) => route === r || route.startsWith(`${r}/`));
+
+  const wasSignedIn = useRef(false);
+
+  // Send guests to login, then bring them back to the page they wanted.
+  // Kept in sessionStorage because Google sign-in leaves the site.
   useEffect(() => {
-    if (!authLoading && user && (route === '/splash' || route === '/login' || route === '/onboarding')) {
-      setRoute('/');
+    if (authLoading) return;
+    if (!user && isProtectedRoute && wasSignedIn.current) {
+      // Just signed out: go home, and don't bring the next person back here
       window.history.replaceState({}, '', '/');
+      setRoute('/');
+    } else if (!user && isProtectedRoute) {
+      sessionStorage.setItem(RETURN_TO_KEY, route);
+      window.history.replaceState({}, '', '/login');
+      setRoute('/login');
+    } else if (user) {
+      const returnTo = sessionStorage.getItem(RETURN_TO_KEY);
+      sessionStorage.removeItem(RETURN_TO_KEY);
+      if ((returnTo && route !== '/update-password') || ['/splash', '/login', '/register', '/otp', '/onboarding'].includes(route)) {
+        window.history.replaceState({}, '', returnTo || '/');
+        setRoute(returnTo || '/');
+      }
     }
-  }, [user, authLoading, route]);
+    wasSignedIn.current = Boolean(user);
+  }, [user, authLoading, route, isProtectedRoute]);
 
   // Dark Mode side effect
   useEffect(() => {
+    localStorage.setItem('medfield_theme', darkMode ? 'dark' : 'light');
     if (darkMode) {
       document.documentElement.classList.add('dark');
       document.documentElement.classList.remove('light');
@@ -106,6 +130,7 @@ function AppContent() {
       return;
     }
     if (newRoute !== route) {
+      if (newRoute !== '/place-order') setReorderData(null);
       setHistory((curr) => [...curr, route]);
       window.history.pushState({}, '', newRoute);
       setRoute(newRoute);
@@ -113,27 +138,17 @@ function AppContent() {
     }
   };
 
-  const handleReorder = (data: { prescriptionId: string; medicines: { name: string; quantity: number }[] }) => {
+  const handleReorder = (data: { prescriptionId: string | null; medicines: { name: string; quantity: number }[] }) => {
     setReorderData(data);
     handleNavigate('/place-order');
   };
 
-  // ─── Auth Guard ──────────────────────────────────────────────────────────
-  const protectedRoutes = ['/place-order', '/prescriptions', '/orders', '/profile', '/addresses', '/settings'];
-  const isProtectedRoute = protectedRoutes.some((r) => route === r || route.startsWith(`${r}/`));
-
-  if (authLoading && route !== '/splash') {
+  if ((authLoading && route !== '/splash') || (!user && isProtectedRoute)) {
     return (
       <div className="min-h-screen bg-surface flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </div>
     );
-  }
-
-  if (!user && isProtectedRoute && !authLoading) {
-    // Redirect to login if trying to access a protected route
-    setTimeout(() => handleNavigate('/login'), 0);
-    return null; // prevent render flash
   }
 
   // ─── Screen Router ───────────────────────────────────────────────────────
@@ -145,7 +160,7 @@ function AppContent() {
       return <OnboardingScreen onComplete={() => handleNavigate('/login')} />;
     }
     if (['/login', '/otp', '/register'].includes(route)) {
-      return <AuthScreen onLoginSuccess={() => handleNavigate('/')} />;
+      return <AuthScreen onNavigate={handleNavigate} />;
     }
     if (route === '/') {
       return (
@@ -171,15 +186,10 @@ function AppContent() {
       );
     }
     if (route === '/place-order') {
-      const data = reorderData;
-      // Clear reorder data after using it
-      if (reorderData) {
-        setTimeout(() => setReorderData(null), 0);
-      }
       return (
         <PlaceOrderScreen
           onNavigate={handleNavigate}
-          reorderData={data}
+          reorderData={reorderData}
         />
       );
     }
@@ -192,7 +202,7 @@ function AppContent() {
       );
     }
     if (route === '/orders') {
-      return <OrdersScreen onNavigate={handleNavigate} />;
+      return <OrdersScreen onNavigate={handleNavigate} onReorder={handleReorder} />;
     }
     if (route.startsWith('/orders/')) {
       const id = route.replace('/orders/', '');

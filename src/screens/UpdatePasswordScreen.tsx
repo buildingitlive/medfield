@@ -57,7 +57,7 @@ export const UpdatePasswordScreen: React.FC<UpdatePasswordScreenProps> = ({ onNa
     return (
       <div className="min-h-screen bg-surface dark:bg-zinc-950 flex flex-col items-center justify-center p-6">
         <div className="w-16 h-16 bg-primary-container rounded-full flex items-center justify-center mb-4">
-          <CheckCircle2 className="w-8 h-8 text-primary" />
+          <CheckCircle2 className="w-8 h-8 text-on-primary-container" />
         </div>
         <h2 className="text-2xl font-bold text-on-surface mb-2">Password Updated!</h2>
         <p className="text-on-surface-variant text-center max-w-sm">
@@ -124,7 +124,7 @@ export const UpdatePasswordScreen: React.FC<UpdatePasswordScreenProps> = ({ onNa
           <button
             type="submit"
             disabled={loading}
-            className="w-full min-h-[48px] bg-primary hover:bg-primary-container text-on-primary font-semibold text-sm rounded-md flex items-center justify-center gap-2 shadow transition-all disabled:opacity-60 mt-2"
+            className="w-full min-h-[48px] bg-primary hover:bg-primary/90 text-on-primary font-semibold text-sm rounded-md flex items-center justify-center gap-2 shadow transition-all disabled:opacity-60 mt-2"
           >
             {loading ? (
               <Loader2 className="w-4 h-4 animate-spin" />

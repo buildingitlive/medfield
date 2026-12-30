@@ -19,17 +19,21 @@ import { useOrders } from '../hooks/useOrders';
 import { usePrescriptions } from '../hooks/usePrescriptions';
 import { supabase } from '../lib/supabase';
 import { SEO } from '../components/SEO';
+import { isValidPincode, normalizePhone } from '../lib/contact';
 
 interface PlaceOrderScreenProps {
   onNavigate: (route: string) => void;
   /** Pre-selected medicines when reordering from a prescription */
   reorderData?: {
-    prescriptionId: string;
+    prescriptionId: string | null;
     medicines: { name: string; quantity: number }[];
   } | null;
 }
 
 type Step = 1 | 2 | 3;
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
 
 interface MedicineRow {
   id: string;
@@ -41,7 +45,7 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
   onNavigate,
   reorderData,
 }) => {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { defaultAddress, addresses, addAddress } = useAddresses();
   const { placeOrderRequest } = useOrders();
   const { createPrescription } = usePrescriptions();
@@ -53,6 +57,9 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
   // Step 1: Prescription upload
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadedUrl, setUploadedUrl] = useState<string | null>(null);
+  // Files already uploaded, so going back a step or retrying never uploads twice
+  const uploadedPaths = useRef(new Map<File, string>());
+  const savedPrescriptionId = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Step 2: Medicine list
@@ -67,9 +74,9 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
   const [orderNotes, setOrderNotes] = useState('');
 
   // Step 3: Address
-  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(
-    defaultAddress?.id || null
-  );
+  const [chosenAddressId, setSelectedAddressId] = useState<string | null>(null);
+  // Addresses load after this screen opens, so fall back to the default one
+  const selectedAddressId = chosenAddressId ?? defaultAddress?.id ?? null;
 
   // General
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -78,29 +85,43 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
 
   // Inline Address Form
   const [isAddingAddress, setIsAddingAddress] = useState(false);
+  // Null until edited: the profile can finish loading after this screen opens
+  const [editedName, setNewName] = useState<string | null>(null);
+  const newName = editedName ?? profile?.name ?? '';
   const [newStreet, setNewStreet] = useState('');
   const [newCity, setNewCity] = useState('');
   const [newState, setNewState] = useState('');
   const [newZip, setNewZip] = useState('');
-  const [newPhone, setNewPhone] = useState('');
+  const [editedPhone, setNewPhone] = useState<string | null>(null);
+  const newPhone = editedPhone ?? profile?.phone ?? '';
   const [savingAddress, setSavingAddress] = useState(false);
 
   const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newStreet || !newCity || !newState || !newZip) {
+    const phone = normalizePhone(newPhone);
+    if (![newName, newStreet, newCity, newState].every((value) => value.trim())) {
       setErrorMsg('Please fill in all address fields.');
+      return;
+    }
+    if (!isValidPincode(newZip)) {
+      setErrorMsg('Please enter a valid 6-digit PIN code.');
+      return;
+    }
+    if (!phone) {
+      setErrorMsg('Please enter a valid 10-digit mobile number for the delivery.');
       return;
     }
     setSavingAddress(true);
     setErrorMsg(null);
     const { error, data } = await addAddress({
       label: 'Home',
-      recipient_name: patientName || 'Customer',
-      phone: newPhone || user?.phone || '',
-      street: newStreet,
-      city: newCity,
-      state: newState,
-      zip: newZip,
+      recipient_name: newName.trim(),
+      phone,
+      street: newStreet.trim(),
+      city: newCity.trim(),
+      state: newState.trim(),
+      zip: newZip.replace(/\s/g, ''),
+      is_default: addresses.length === 0,
     });
     setSavingAddress(false);
     if (error) {
@@ -114,7 +135,6 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
       setNewCity('');
       setNewState('');
       setNewZip('');
-      setNewPhone('');
     }
   };
 
@@ -128,10 +148,10 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       const newFiles = Array.from(e.target.files);
-      const validFiles = newFiles.filter(f => !f.type.startsWith('video/'));
+      const validFiles = newFiles.filter(f => FILE_TYPES.includes(f.type) && f.size <= MAX_FILE_BYTES);
 
       if (validFiles.length < newFiles.length) {
-        setErrorMsg("Video files are not supported. Only images and PDFs are allowed.");
+        setErrorMsg('Some files were skipped. Please use photos (JPG, PNG, WebP, HEIC) or PDFs up to 10 MB.');
       } else {
         setErrorMsg(null);
       }
@@ -151,13 +171,20 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
     }
   };
 
+  /** Uploads the chosen files. Returns null if any of them could not be saved. */
   const uploadPrescription = async (): Promise<string | null> => {
-    if (selectedFiles.length === 0 || !user) return null;
+    if (!user) return null;
 
     const urls: string[] = [];
     for (const file of selectedFiles) {
+      const done = uploadedPaths.current.get(file);
+      if (done) {
+        urls.push(done);
+        continue;
+      }
+
       const fileExt = file.name.split('.').pop();
-      const fileName = `${Math.random().toString(36).substring(2)}.${fileExt}`;
+      const fileName = `${crypto.randomUUID()}.${fileExt}`;
       const filePath = `${user.id}/${fileName}`;
 
       const { error } = await supabase.storage
@@ -165,14 +192,14 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
         .upload(filePath, file);
 
       if (error) {
-        setErrorMsg('Failed to upload prescription: ' + error.message);
-        // Continue uploading remaining files even if one fails? Yes, but maybe break.
-      } else {
-        urls.push(filePath);
+        setErrorMsg(`Could not upload ${file.name}: ${error.message}. Please try again.`);
+        return null;
       }
+      uploadedPaths.current.set(file, filePath);
+      urls.push(filePath);
     }
 
-    return urls.length > 0 ? urls.join(',') : null;
+    return urls.join(',');
   };
 
   // ─── Medicine row management ───────────────────
@@ -196,12 +223,15 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
 
   // ─── Step navigation ───────────────────────────
   const goToStep2 = async () => {
-    // Upload file if selected
+    setErrorMsg(null);
     if (selectedFiles.length > 0) {
       setIsSubmitting(true);
       const url = await uploadPrescription();
       setIsSubmitting(false);
-      if (url) setUploadedUrl(url);
+      if (!url) return; // stay here so the customer can retry
+      setUploadedUrl(url);
+    } else {
+      setUploadedUrl(null);
     }
     setCurrentStep(2);
   };
@@ -235,7 +265,7 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
       .join('\n');
 
     // Save prescription to history
-    let prescriptionId = reorderData?.prescriptionId || null;
+    let prescriptionId = reorderData?.prescriptionId || savedPrescriptionId.current;
     if (!prescriptionId && (validMeds.length > 0 || uploadedUrl)) {
       const { prescriptionId: newRxId } = await createPrescription({
         patientName: patientName || 'Self',
@@ -244,6 +274,7 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
         medicines: validMeds.map((m) => ({ name: m.name, quantity: Number(m.quantity) || 1 })),
       });
       prescriptionId = newRxId;
+      savedPrescriptionId.current = newRxId;
     }
 
     const { error, orderId } = await placeOrderRequest({
@@ -576,14 +607,15 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
               <MapPin className="w-8 h-8 text-outline-variant mx-auto mb-2" />
               {isAddingAddress ? (
                 <form onSubmit={handleSaveAddress} className="text-left space-y-3 mt-4">
-                  <input type="text" value={newStreet} onChange={e => setNewStreet(e.target.value)} placeholder="Street Address" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
+                  <input type="text" aria-label="Recipient name" value={newName} onChange={e => setNewName(e.target.value)} placeholder="Recipient Name" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
+                  <input type="text" aria-label="Street address" value={newStreet} onChange={e => setNewStreet(e.target.value)} placeholder="Street Address" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
                   <div className="grid grid-cols-2 gap-3">
-                    <input type="text" value={newCity} onChange={e => setNewCity(e.target.value)} placeholder="City" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
-                    <input type="text" value={newState} onChange={e => setNewState(e.target.value)} placeholder="State" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
+                    <input type="text" aria-label="City" value={newCity} onChange={e => setNewCity(e.target.value)} placeholder="City" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
+                    <input type="text" aria-label="State" value={newState} onChange={e => setNewState(e.target.value)} placeholder="State" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
-                    <input type="text" value={newZip} onChange={e => setNewZip(e.target.value)} placeholder="ZIP / PIN Code" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
-                    <input type="tel" value={newPhone} onChange={e => setNewPhone(e.target.value)} placeholder="Phone Number" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" />
+                    <input type="text" aria-label="PIN code" value={newZip} onChange={e => setNewZip(e.target.value)} placeholder="PIN Code" inputMode="numeric" maxLength={6} className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
+                    <input type="tel" aria-label="Phone number" value={newPhone} onChange={e => setNewPhone(e.target.value)} placeholder="Phone Number" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
                   </div>
                   <div className="flex gap-3 pt-2">
                     <button type="button" onClick={() => setIsAddingAddress(false)} className="flex-1 py-2 rounded-lg border border-outline-variant text-sm font-semibold hover:bg-surface-container transition-colors">Cancel</button>
@@ -651,14 +683,15 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
               {isAddingAddress ? (
                 <form onSubmit={handleSaveAddress} className="bg-surface-container-lowest dark:bg-zinc-900 border border-surface-variant p-4 rounded-xl shadow-sm space-y-3">
                   <h3 className="text-sm font-semibold text-on-surface">New Address</h3>
-                  <input type="text" value={newStreet} onChange={e => setNewStreet(e.target.value)} placeholder="Street Address" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
+                  <input type="text" aria-label="Recipient name" value={newName} onChange={e => setNewName(e.target.value)} placeholder="Recipient Name" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
+                  <input type="text" aria-label="Street address" value={newStreet} onChange={e => setNewStreet(e.target.value)} placeholder="Street Address" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
                   <div className="grid grid-cols-2 gap-3">
-                    <input type="text" value={newCity} onChange={e => setNewCity(e.target.value)} placeholder="City" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
-                    <input type="text" value={newState} onChange={e => setNewState(e.target.value)} placeholder="State" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
+                    <input type="text" aria-label="City" value={newCity} onChange={e => setNewCity(e.target.value)} placeholder="City" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
+                    <input type="text" aria-label="State" value={newState} onChange={e => setNewState(e.target.value)} placeholder="State" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
                   </div>
                   <div className="grid grid-cols-2 gap-3">
-                    <input type="text" value={newZip} onChange={e => setNewZip(e.target.value)} placeholder="ZIP / PIN Code" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
-                    <input type="tel" value={newPhone} onChange={e => setNewPhone(e.target.value)} placeholder="Phone Number" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" />
+                    <input type="text" aria-label="PIN code" value={newZip} onChange={e => setNewZip(e.target.value)} placeholder="PIN Code" inputMode="numeric" maxLength={6} className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
+                    <input type="tel" aria-label="Phone number" value={newPhone} onChange={e => setNewPhone(e.target.value)} placeholder="Phone Number" className="w-full px-3 py-2 rounded-lg border border-outline-variant bg-surface text-sm focus:border-primary focus:outline-none" required />
                   </div>
                   <div className="flex gap-3 pt-2">
                     <button type="button" onClick={() => setIsAddingAddress(false)} className="flex-1 py-2 rounded-lg border border-outline-variant text-sm font-semibold hover:bg-surface-container transition-colors">Cancel</button>
@@ -678,36 +711,34 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
           )}
 
           {/* Order Summary Preview */}
-          {!reorderData && (
-            <div className="bg-surface-container-lowest dark:bg-zinc-900 border border-surface-variant dark:border-zinc-800 rounded-2xl p-4 shadow-sm">
-              <h3 className="text-xs font-bold text-on-surface dark:text-zinc-100 mb-3">
-                Order Summary
-              </h3>
-              {uploadedUrl && (
-                <div className="flex items-center gap-2 text-xs text-on-surface-variant mb-2">
-                  <FileText className="w-4 h-4 text-primary" />
-                  <span>Prescription uploaded</span>
-                </div>
-              )}
-              {medicines.filter((m) => m.name.trim()).length > 0 && (
-                <div className="space-y-1">
-                  {medicines
-                    .filter((m) => m.name.trim())
-                    .map((m, i) => (
-                      <div key={i} className="flex items-center justify-between text-xs text-on-surface-variant">
-                        <span>{m.name}</span>
-                        <span className="font-semibold">× {Number(m.quantity) || 1}</span>
-                      </div>
-                    ))}
-                </div>
-              )}
-              {patientName && (
-                <div className="mt-2 text-xs text-on-surface-variant">
-                  Patient: <span className="font-semibold">{patientName}</span>
-                </div>
-              )}
-            </div>
-          )}
+          <div className="bg-surface-container-lowest dark:bg-zinc-900 border border-surface-variant dark:border-zinc-800 rounded-2xl p-4 shadow-sm">
+            <h3 className="text-xs font-bold text-on-surface dark:text-zinc-100 mb-3">
+              Order Summary
+            </h3>
+            {(uploadedUrl || reorderData?.prescriptionId) && (
+              <div className="flex items-center gap-2 text-xs text-on-surface-variant mb-2">
+                <FileText className="w-4 h-4 text-primary" />
+                <span>{reorderData ? 'Uses your saved prescription' : 'Prescription uploaded'}</span>
+              </div>
+            )}
+            {medicines.filter((m) => m.name.trim()).length > 0 && (
+              <div className="space-y-1">
+                {medicines
+                  .filter((m) => m.name.trim())
+                  .map((m, i) => (
+                    <div key={i} className="flex items-center justify-between text-xs text-on-surface-variant">
+                      <span>{m.name}</span>
+                      <span className="font-semibold">× {Number(m.quantity) || 1}</span>
+                    </div>
+                  ))}
+              </div>
+            )}
+            {patientName && (
+              <div className="mt-2 text-xs text-on-surface-variant">
+                Patient: <span className="font-semibold">{patientName}</span>
+              </div>
+            )}
+          </div>
 
           {/* Place Order */}
           <div className="fixed bottom-16 lg:bottom-0 left-0 right-0 bg-surface-container-lowest dark:bg-zinc-900 border-t border-surface-variant dark:border-zinc-800 p-4 pb-safe z-40 shadow-lg">
@@ -727,7 +758,7 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
                   </div>
                 </div>
                 <span className="text-[11px] text-on-surface-variant leading-relaxed">
-                  I confirm that the uploaded prescription is valid, and I agree to the{' '}
+                  I confirm that any prescription I provide is valid, and I agree to the{' '}
                   <button onClick={(e) => { e.preventDefault(); onNavigate('/terms-of-service'); }} className="text-primary hover:underline font-semibold">Terms of Service</button> and{' '}
                   <button onClick={(e) => { e.preventDefault(); onNavigate('/privacy-policy'); }} className="text-primary hover:underline font-semibold">Privacy Policy</button>.
                 </span>
@@ -739,7 +770,7 @@ export const PlaceOrderScreen: React.FC<PlaceOrderScreenProps> = ({
               <button
                 onClick={handlePlaceOrder}
                 disabled={!selectedAddressId || !agreedToTerms || isSubmitting}
-                className="w-full min-h-[48px] bg-primary hover:bg-primary-container text-on-primary font-semibold rounded-md flex items-center justify-center gap-2 shadow text-sm transition-all disabled:opacity-50"
+                className="w-full min-h-[48px] bg-primary hover:bg-primary/90 text-on-primary font-semibold rounded-md flex items-center justify-center gap-2 shadow text-sm transition-all disabled:opacity-50"
               >
                 {isSubmitting ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

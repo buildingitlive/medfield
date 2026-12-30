@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Edit2, Trash2, Loader2, Navigation } from 'lucide-react';
 import { useAddresses } from '../hooks/useAddresses';
+import { isValidPincode, normalizePhone } from '../lib/contact';
 
 interface ManageAddressesScreenProps {
   onNavigate?: (route: string) => void;
@@ -19,7 +20,8 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
   const [newState, setNewState] = useState('');
   const [newZip, setNewZip] = useState('');
   const [locating, setLocating] = useState(false);
-  const [_error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
 
   const openAddForm = () => {
@@ -52,10 +54,11 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
 
   const handleUseCurrentLocation = () => {
     if (!navigator.geolocation) {
-      alert('Geolocation is not supported by your browser.');
+      setError('Your browser cannot share your location. Please enter the address manually.');
       return;
     }
 
+    setError(null);
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       async (position) => {
@@ -64,6 +67,7 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
           const res = await fetch(
             `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&addressdetails=1`,
           );
+          if (!res.ok) throw new Error('Address lookup failed');
           const data = await res.json();
           const addr = data.address || {};
 
@@ -72,13 +76,13 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
           setNewZip(addr.postcode || '');
           setCoords({ lat: latitude, lng: longitude });
         } catch {
-          alert('Could not fetch address from your location. Please enter manually.');
+          setError('Could not find the address for your location. Please enter it manually.');
         } finally {
           setLocating(false);
         }
       },
       () => {
-        alert('Location access denied. Please allow location permission and try again.');
+        setError('Could not get your location. Please allow location access, or enter the address manually.');
         setLocating(false);
       },
       { enableHighAccuracy: true, timeout: 10000 },
@@ -87,21 +91,31 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newStreet || !newCity || !newState || !newZip) {
+    if (![newRecipientName, newLabel, newStreet, newCity, newState].every((value) => value.trim())) {
       setError('Please fill in all required fields.');
       return;
     }
-    
+    const phone = normalizePhone(newPhone);
+    if (!phone) {
+      setError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    if (!isValidPincode(newZip)) {
+      setError('Please enter a valid 6-digit PIN code.');
+      return;
+    }
+
     setError(null);
-    
+    setSaving(true);
+
     const payload: any = {
-      recipient_name: newRecipientName || 'Customer Address',
-      phone: newPhone || '+91 00000 00000',
-      label: newLabel,
-      street: newStreet,
-      city: newCity,
-      state: newState,
-      zip: newZip,
+      recipient_name: newRecipientName.trim(),
+      phone,
+      label: newLabel.trim(),
+      street: newStreet.trim(),
+      city: newCity.trim(),
+      state: newState.trim(),
+      zip: newZip.replace(/\s/g, ''),
       latitude: coords?.lat ?? null,
       longitude: coords?.lng ?? null,
     };
@@ -110,8 +124,9 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
     if (editId) {
       result = await updateAddress(editId, payload);
     } else {
-      result = await addAddress({ ...payload, is_default: false });
+      result = await addAddress({ ...payload, is_default: addresses.length === 0 });
     }
+    setSaving(false);
 
     if (result.error) {
       setError(result.error);
@@ -179,7 +194,7 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
                     <br />
                     {addr.city}, {addr.state} {addr.zip}
                     <br />
-                    Phone: {addr.phone || '+91 00000 00000'}
+                    Phone: {addr.phone || 'Not provided'}
                   </p>
 
                   {/* Actions matching reference design */}
@@ -200,7 +215,9 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
                       type="button"
                       onClick={async (e) => {
                         e.stopPropagation();
-                        await deleteAddress(addr.id);
+                        if (!window.confirm(`Delete the address "${addr.label}"?`)) return;
+                        const { error: deleteError } = await deleteAddress(addr.id);
+                        if (deleteError) setError(deleteError);
                       }}
                       className="inline-flex items-center gap-1 text-error hover:underline"
                     >
@@ -214,6 +231,12 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
           );
         })}
       </div>
+
+      {error && (
+        <p role="alert" className="mb-4 p-3 rounded-md bg-error-container/30 border border-error/20 text-xs text-error font-semibold text-center">
+          {error}
+        </p>
+      )}
 
       {!showForm ? (
         <button
@@ -229,7 +252,7 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
           className="bg-surface-container-lowest dark:bg-zinc-900 border border-surface-variant p-5 rounded-brand shadow-sm space-y-4"
         >
           <h2 className="font-heading text-base font-bold text-on-surface dark:text-zinc-100">
-            Add New Delivery Address
+            {editId ? 'Edit Delivery Address' : 'Add New Delivery Address'}
           </h2>
 
           {/* Use Current Location */}
@@ -249,10 +272,11 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+              <label htmlFor="address-recipient" className="block text-xs font-semibold text-on-surface-variant mb-1">
                 Recipient / Contact Name
               </label>
               <input
+                id="address-recipient"
                 type="text"
                 value={newRecipientName}
                 onChange={(e) => setNewRecipientName(e.target.value)}
@@ -263,10 +287,11 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+              <label htmlFor="address-label" className="block text-xs font-semibold text-on-surface-variant mb-1">
                 Location Label
               </label>
               <input
+                id="address-label"
                 type="text"
                 value={newLabel}
                 onChange={(e) => setNewLabel(e.target.value)}
@@ -277,10 +302,11 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+              <label htmlFor="address-phone" className="block text-xs font-semibold text-on-surface-variant mb-1">
                 Phone Number
               </label>
               <input
+                id="address-phone"
                 type="tel"
                 value={newPhone}
                 onChange={(e) => setNewPhone(e.target.value)}
@@ -291,10 +317,11 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+              <label htmlFor="address-street" className="block text-xs font-semibold text-on-surface-variant mb-1">
                 Street Address
               </label>
               <input
+                id="address-street"
                 type="text"
                 value={newStreet}
                 onChange={(e) => setNewStreet(e.target.value)}
@@ -305,10 +332,11 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+              <label htmlFor="address-city" className="block text-xs font-semibold text-on-surface-variant mb-1">
                 City
               </label>
               <input
+                id="address-city"
                 type="text"
                 value={newCity}
                 onChange={(e) => setNewCity(e.target.value)}
@@ -320,10 +348,11 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                <label htmlFor="address-state" className="block text-xs font-semibold text-on-surface-variant mb-1">
                   State
                 </label>
                 <input
+                  id="address-state"
                   type="text"
                   value={newState}
                   onChange={(e) => setNewState(e.target.value)}
@@ -333,11 +362,14 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-on-surface-variant mb-1">
+                <label htmlFor="address-pincode" className="block text-xs font-semibold text-on-surface-variant mb-1">
                   PIN Code
                 </label>
                 <input
+                  id="address-pincode"
                   type="text"
+                  inputMode="numeric"
+                  maxLength={6}
                   value={newZip}
                   onChange={(e) => setNewZip(e.target.value)}
                   placeholder="201301"
@@ -358,9 +390,10 @@ export const ManageAddressesScreen: React.FC<ManageAddressesScreenProps> = () =>
             </button>
             <button
               type="submit"
-              className="min-h-[44px] px-6 rounded bg-primary-container text-on-primary text-xs font-semibold shadow"
+              disabled={saving}
+              className="min-h-[44px] px-6 rounded bg-primary text-on-primary text-xs font-semibold shadow disabled:opacity-60"
             >
-              Save Address
+              {saving ? 'Saving...' : 'Save Address'}
             </button>
           </div>
         </form>

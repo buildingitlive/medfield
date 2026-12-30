@@ -88,7 +88,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
 
         <button
           onClick={nextStep}
-          className="w-full min-h-[52px] bg-primary hover:bg-primary-container text-on-primary font-semibold rounded-md flex items-center justify-center gap-2 shadow-md transition-all text-sm"
+          className="w-full min-h-[52px] bg-primary hover:bg-primary/90 text-on-primary font-semibold rounded-md flex items-center justify-center gap-2 shadow-md transition-all text-sm"
         >
           <span>Continue</span>
           <ArrowRight className="w-4 h-4" />
