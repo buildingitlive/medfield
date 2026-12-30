@@ -79,7 +79,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onNavigate }) => {
     if (error) {
       setErrorMsg(error);
     } else {
-      setSuccessMsg('Check your email for the reset link!');
+      setSuccessMsg('If an account uses that email, a reset link is on its way. Check your spam folder too.');
     }
   };
 

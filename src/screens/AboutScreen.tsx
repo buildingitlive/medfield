@@ -35,7 +35,7 @@ export const AboutScreen: React.FC<AboutScreenProps> = ({ onNavigate }) => {
           "description": "MedField is Gorakhpur's trusted online pharmacy platform. We deliver genuine, verified medicines directly to your doorstep with same-day delivery, verified pharmacists, and discounts of up to 15%.",
           "url": "https://medfield.in",
           "telephone": "+91 9389407550",
-          "email": "support@medfield.in",
+          "email": "buildingitlive@gmail.com",
           "address": {
             "@type": "PostalAddress",
             "streetAddress": "P86, Shakti Nagar Colony, Bagha Baba Road, Rustampur (south)",

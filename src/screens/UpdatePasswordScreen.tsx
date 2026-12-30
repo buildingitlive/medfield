@@ -8,28 +8,34 @@ interface UpdatePasswordScreenProps {
 }
 
 export const UpdatePasswordScreen: React.FC<UpdatePasswordScreenProps> = ({ onNavigate }) => {
-  const { updatePassword } = useAuth();
+  const { updatePassword, resetPassword } = useAuth();
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
+  // A valid reset link signs the person in before this screen opens. No session
+  // means the link has expired or was already used, so offer a new one.
+  const [linkExpired, setLinkExpired] = useState(false);
+  const [email, setEmail] = useState('');
+  const [linkSent, setLinkSent] = useState(false);
+
   useEffect(() => {
-    // If user arrived here without a hash containing access_token, it means they are just navigating directly.
-    // If they have a session, we can let them update it. Otherwise, they should probably be on the login screen.
-    const hash = window.location.hash;
-    if (hash && hash.includes('type=recovery')) {
-      // Supabase automatically logs them in, but we can clear the hash for cleanliness
-      window.history.replaceState({}, document.title, window.location.pathname);
-    } else {
-      supabase.auth.getSession().then(({ data: { session } }) => {
-        if (!session) {
-          onNavigate('/login');
-        }
-      });
-    }
-  }, [onNavigate]);
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setLinkExpired(!session);
+    });
+  }, []);
+
+  const handleNewLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setLoading(true);
+    const { error } = await resetPassword(email.trim());
+    setLoading(false);
+    if (error) setErrorMsg(error);
+    else setLinkSent(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,10 +81,12 @@ export const UpdatePasswordScreen: React.FC<UpdatePasswordScreenProps> = ({ onNa
         </div>
 
         <h1 className="font-heading text-2xl font-bold text-primary dark:text-emerald-400 mb-1 text-center">
-          Create New Password
+          {linkExpired ? 'This Link Has Expired' : 'Create New Password'}
         </h1>
         <p className="text-sm text-on-surface-variant dark:text-zinc-400 mb-6 text-center">
-          Enter your new password below to secure your account.
+          {linkExpired
+            ? 'Reset links work once, for a limited time. Enter your email and we will send a new one.'
+            : 'Enter your new password below to secure your account.'}
         </p>
 
         {errorMsg && (
@@ -87,6 +95,42 @@ export const UpdatePasswordScreen: React.FC<UpdatePasswordScreenProps> = ({ onNa
           </div>
         )}
 
+        {linkExpired && (linkSent ? (
+          <p role="status" className="w-full p-3 rounded-md bg-primary/10 text-sm text-primary font-semibold text-center">
+            If an account uses that email, a new link is on its way. Check your spam folder too.
+          </p>
+        ) : (
+          <form onSubmit={handleNewLink} className="w-full space-y-4">
+            <div>
+              <label htmlFor="reset-email" className="block text-xs font-semibold text-on-surface-variant mb-1.5 ml-1">
+                Email Address
+              </label>
+              <input
+                id="reset-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                required
+                className="w-full min-h-[48px] bg-surface-container-low dark:bg-zinc-800 border border-outline-variant dark:border-zinc-700 rounded-md px-4 text-sm text-on-surface dark:text-zinc-100 focus:outline-none focus:border-primary transition-all"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full min-h-[48px] bg-primary hover:bg-primary/90 text-on-primary font-semibold text-sm rounded-md flex items-center justify-center shadow transition-all disabled:opacity-60"
+            >
+              {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Send New Link'}
+            </button>
+          </form>
+        ))}
+        {linkExpired && (
+          <button type="button" onClick={() => onNavigate('/login')} className="mt-4 text-xs font-semibold text-primary hover:underline">
+            Back to Sign In
+          </button>
+        )}
+
+        {!linkExpired && (
         <form onSubmit={handleSubmit} className="w-full space-y-4">
           <div>
             <label
@@ -110,7 +154,7 @@ export const UpdatePasswordScreen: React.FC<UpdatePasswordScreenProps> = ({ onNa
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
                 className="absolute right-3 top-3.5 text-on-surface-variant hover:text-on-surface"
-                tabIndex={-1}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
                 {showPassword ? (
                   <EyeOff className="w-4 h-4" />
@@ -136,6 +180,7 @@ export const UpdatePasswordScreen: React.FC<UpdatePasswordScreenProps> = ({ onNa
             )}
           </button>
         </form>
+        )}
       </div>
     </div>
   );
